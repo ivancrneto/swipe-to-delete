@@ -145,7 +145,7 @@ Needs a Mac with Xcode 26 and CocoaPods. For each iPhone (two is fine):
    ```
 
    A Release build contains the JavaScript, so the app runs without the Mac. If signing fails, run `npx expo prebuild -p ios`, open the `.xcworkspace` file in `ios/`, choose your team under **Signing & Capabilities**, then run the command again.
-4. On first launch, choose **Allow Full Access** to photos. The album list doesn't load with limited access yet.
+4. On first launch, choose **Allow Full Access** to see your albums. If you share only selected photos, the app shows just those, with a **Select more photos** button.
 
 | | Free Apple Account | Apple Developer Program (99 USD a year) |
 |---|---|---|

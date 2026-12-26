@@ -11,9 +11,13 @@ import {
   View,
 } from 'react-native';
 
+import { PermissionScreen } from './PermissionScreen';
+
 type Album = MediaLibrary.Album;
 
 interface Props {
+  /** iOS rejects album queries when the user shared only selected photos. */
+  limitedAccess: boolean;
   onSelect: (albumId: string | undefined) => void;
   topInset: number;
   bottomInset: number;
@@ -24,39 +28,85 @@ interface AlbumWithThumb {
   thumbUri?: string;
 }
 
-export function AlbumPicker({ onSelect, topInset, bottomInset }: Props) {
+export function AlbumPicker({
+  limitedAccess,
+  onSelect,
+  topInset,
+  bottomInset,
+}: Props) {
   const [items, setItems] = useState<AlbumWithThumb[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [allPhotosCount, setAllPhotosCount] = useState(0);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>(
+    'loading'
+  );
+
+  const [reloadCount, setReloadCount] = useState(0);
 
   useEffect(() => {
+    let cancelled = false;
     async function load() {
-      const albums = await MediaLibrary.getAlbumsAsync({
-        includeSmartAlbums: true,
-      });
-      const sorted = [...albums].sort(
-        (a, b) => (b.assetCount ?? 0) - (a.assetCount ?? 0)
-      );
-      const withThumbs = await Promise.all(
-        sorted.map(async album => {
-          try {
-            const result = await MediaLibrary.getAssetsAsync({
-              album: album.id,
-              first: 1,
-              mediaType: ['photo', 'video'],
-            });
-            return { album, thumbUri: result.assets[0]?.uri };
-          } catch {
-            return { album };
-          }
-        })
-      );
-      setItems(withThumbs);
-      setLoading(false);
+      try {
+        const { totalCount } = await MediaLibrary.getAssetsAsync({
+          first: 1,
+          mediaType: ['photo', 'video'],
+        });
+        const albums = limitedAccess
+          ? []
+          : await MediaLibrary.getAlbumsAsync({ includeSmartAlbums: true });
+        const sorted = [...albums].sort(
+          (a, b) => (b.assetCount ?? 0) - (a.assetCount ?? 0)
+        );
+        const withThumbs = await Promise.all(
+          sorted.map(async album => {
+            try {
+              const result = await MediaLibrary.getAssetsAsync({
+                album: album.id,
+                first: 1,
+                mediaType: ['photo', 'video'],
+              });
+              return { album, thumbUri: result.assets[0]?.uri };
+            } catch {
+              return { album };
+            }
+          })
+        );
+        if (cancelled) return;
+        setAllPhotosCount(totalCount);
+        setItems(withThumbs);
+        setStatus('ready');
+      } catch (error) {
+        if (cancelled) return;
+        console.error('Failed to load albums:', error);
+        setStatus('error');
+      }
     }
     load();
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [limitedAccess, reloadCount]);
 
-  if (loading) {
+  useEffect(() => {
+    if (!limitedAccess) return;
+    const sub = MediaLibrary.addListener(() => setReloadCount(n => n + 1));
+    return () => sub.remove();
+  }, [limitedAccess]);
+
+  if (status === 'error') {
+    return (
+      <PermissionScreen
+        message="Your photos could not be loaded."
+        buttonLabel="Try Again"
+        onPress={() => {
+          setStatus('loading');
+          setReloadCount(n => n + 1);
+        }}
+        topInset={topInset}
+      />
+    );
+  }
+
+  if (status === 'loading') {
     return (
       <View style={[styles.center, { paddingTop: topInset }]}>
         <ActivityIndicator size="large" color="#fff" />
@@ -64,11 +114,6 @@ export function AlbumPicker({ onSelect, topInset, bottomInset }: Props) {
       </View>
     );
   }
-
-  const allPhotosCount = items.reduce(
-    (sum, { album }) => sum + (album.assetCount ?? 0),
-    0
-  );
 
   return (
     <View style={[styles.container, { paddingTop: topInset }]}>
@@ -116,6 +161,24 @@ export function AlbumPicker({ onSelect, topInset, bottomInset }: Props) {
             </View>
           </TouchableOpacity>
         )}
+        ListFooterComponent={
+          limitedAccess ? (
+            <TouchableOpacity
+              style={styles.row}
+              onPress={() => MediaLibrary.presentPermissionsPickerAsync()}
+            >
+              <View style={styles.thumb}>
+                <Text style={styles.thumbIcon}>＋</Text>
+              </View>
+              <View style={styles.rowContent}>
+                <Text style={styles.albumTitle}>Select more photos</Text>
+                <Text style={styles.albumCount}>
+                  Allow full access in Settings to see albums
+                </Text>
+              </View>
+            </TouchableOpacity>
+          ) : null
+        }
         ItemSeparatorComponent={() => <View style={styles.separator} />}
         contentContainerStyle={{ paddingBottom: bottomInset + 16 }}
       />
