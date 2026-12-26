@@ -64,6 +64,7 @@ components/
 
 hooks/
   usePhotoLibrary.ts        # Loads and paginates photos; handles delete/keep logic
+  photoLibraryReducer.ts    # State for the hook above; run its tests with `npm test` (Node 22.18+)
   useManageMediaPermission.ts  # Manages the Android MANAGE_MEDIA permission flow
 
 constants/
@@ -156,7 +157,8 @@ Sources: [free account limits](https://developer.apple.com/help/account/basics/a
 
 ## Deleting on iPhone
 
-- iOS asks you to confirm each delete. Apps can't turn this off.
+- iOS asks for confirmation every time an app deletes something, so left swipes collect in a list. When you finish or tap **‹ Back**, **Delete N items** removes them all with one confirmation.
+- If you refuse, nothing is deleted and you can try again or discard the list. Closing the app also discards it.
 - Deleted items stay in **Recently Deleted** in the Photos app for 30 days. You can recover them until then.
 - With iCloud Photos on, a delete also removes the item from iCloud and from every device signed in to the same Apple Account.
 

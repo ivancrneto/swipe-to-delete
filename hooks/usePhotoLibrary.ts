@@ -1,72 +1,27 @@
-import { useCallback, useEffect, useReducer, useRef } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 
 import * as FileSystem from 'expo-file-system/legacy';
 import * as MediaLibrary from 'expo-media-library';
+import { Platform } from 'react-native';
 
-const PAGE_SIZE = 30;
+import {
+  PAGE_SIZE,
+  initialState,
+  loadUnlistedPage,
+  reducer,
+} from './photoLibraryReducer';
+
+// iOS asks for confirmation on every delete request, so deletes are batched.
+const BATCH_DELETE = Platform.OS === 'ios';
 
 type Asset = MediaLibrary.Asset;
-type Status = 'idle' | 'loading' | 'ready' | 'done';
-
-type State = {
-  status: Status;
-  photos: Asset[];
-  index: number;
-  stats: { deleted: number; kept: number };
-};
-
-type Action =
-  | { type: 'LOAD_START' }
-  | { type: 'LOAD_DONE'; assets: Asset[] }
-  | { type: 'ADVANCE'; nextIndex: number; hasMore: boolean }
-  | { type: 'APPEND'; assets: Asset[] }
-  | { type: 'DELETE' }
-  | { type: 'KEEP' };
-
-const initialState: State = {
-  status: 'idle',
-  photos: [],
-  index: 0,
-  stats: { deleted: 0, kept: 0 },
-};
-
-function reducer(state: State, action: Action): State {
-  switch (action.type) {
-    case 'LOAD_START':
-      return { ...initialState, status: 'loading' };
-    case 'LOAD_DONE':
-      return {
-        ...state,
-        photos: action.assets,
-        status: action.assets.length > 0 ? 'ready' : 'done',
-      };
-    case 'ADVANCE':
-      return {
-        ...state,
-        index: action.nextIndex,
-        status: action.hasMore ? state.status : 'done',
-      };
-    case 'APPEND':
-      return { ...state, photos: [...state.photos, ...action.assets] };
-    case 'DELETE':
-      return {
-        ...state,
-        stats: { ...state.stats, deleted: state.stats.deleted + 1 },
-      };
-    case 'KEEP':
-      return {
-        ...state,
-        stats: { ...state.stats, kept: state.stats.kept + 1 },
-      };
-  }
-}
 
 export function useMediaLibrary(
   permissionGranted: boolean,
   minSizeBytes: number,
   albumId?: string
 ) {
-  const [{ status, photos, index, stats }, dispatch] = useReducer(
+  const [{ status, photos, index, stats, pending }, dispatch] = useReducer(
     reducer,
     initialState
   );
@@ -74,18 +29,27 @@ export function useMediaLibrary(
   const hasNextPageRef = useRef(true);
   const minSizeBytesRef = useRef(minSizeBytes);
   const albumIdRef = useRef(albumId);
+  const pendingRef = useRef(pending);
+  const [deleting, setDeleting] = useState(false);
+
+  useEffect(() => {
+    pendingRef.current = pending;
+  }, [pending]);
 
   const loadPage = useCallback(async (after?: string) => {
     const opts: MediaLibrary.AssetsOptions = {
       mediaType: ['photo', 'video'],
       first: PAGE_SIZE,
-      after,
       sortBy: MediaLibrary.SortBy.creationTime,
     };
     if (albumIdRef.current) {
       opts.album = albumIdRef.current;
     }
-    const result = await MediaLibrary.getAssetsAsync(opts);
+    const result = await loadUnlistedPage(
+      cursor => MediaLibrary.getAssetsAsync({ ...opts, after: cursor }),
+      pendingRef.current,
+      after
+    );
     endCursorRef.current = result.endCursor;
     hasNextPageRef.current = result.hasNextPage;
 
@@ -140,6 +104,11 @@ export function useMediaLibrary(
 
   const handleDelete = useCallback(
     async (photo: Asset, nextIndex: number) => {
+      if (BATCH_DELETE) {
+        dispatch({ type: 'QUEUE', id: photo.id });
+        advance(nextIndex);
+        return;
+      }
       try {
         await MediaLibrary.deleteAssetsAsync([photo.id]);
       } catch (error) {
@@ -159,6 +128,23 @@ export function useMediaLibrary(
     [advance]
   );
 
+  const deletePending = useCallback(async () => {
+    setDeleting(true);
+    try {
+      await MediaLibrary.deleteAssetsAsync(pending);
+      dispatch({ type: 'PENDING_DELETED', ids: pending });
+    } catch (error) {
+      // Also reached when the user refuses. The list stays for a retry.
+      console.warn('Pending items were not deleted:', error);
+    }
+    setDeleting(false);
+  }, [pending]);
+
+  const discardPending = useCallback(
+    () => dispatch({ type: 'PENDING_DISCARDED' }),
+    []
+  );
+
   return {
     status,
     currentPhoto: photos[index],
@@ -167,5 +153,9 @@ export function useMediaLibrary(
     remaining: photos.length - index,
     handleDelete,
     handleKeep,
+    pendingCount: pending.length,
+    deleting,
+    deletePending,
+    discardPending,
   };
 }
