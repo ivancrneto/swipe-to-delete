@@ -170,8 +170,8 @@ export function AlbumPicker({
               <View style={styles.thumb}>
                 <Text style={styles.thumbIcon}>＋</Text>
               </View>
-              <View style={styles.rowContent}>
-                <Text style={styles.albumTitle}>Select more photos</Text>
+              <View style={styles.footerContent}>
+                <Text style={styles.footerTitle}>Select more photos</Text>
                 <Text style={styles.albumCount}>
                   Allow full access in Settings to see albums
                 </Text>
@@ -232,7 +232,17 @@ const styles = StyleSheet.create({
     height: THUMB_SIZE,
   },
   thumbIcon: {
+    color: '#fff',
     fontSize: 24,
+  },
+  footerContent: {
+    flex: 1,
+    gap: 2,
+  },
+  footerTitle: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '500',
   },
   rowContent: {
     flex: 1,
