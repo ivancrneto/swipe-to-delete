@@ -1,9 +1,10 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import Constants from 'expo-constants';
 import * as MediaLibrary from 'expo-media-library';
 import {
   ActivityIndicator,
+  AppState,
   Linking,
   Platform,
   Text,
@@ -58,9 +59,10 @@ function HomeScreen() {
   const [minSizeBytes, setMinSizeBytes] = useState(0);
   const [albumSelected, setAlbumSelected] = useState(false);
   const [albumId, setAlbumId] = useState<string | undefined>(undefined);
-  const [permission, requestPermission] = MediaLibrary.usePermissions({
-    granularPermissions: ['photo', 'video'],
-  });
+  const [permission, requestPermission, refreshPermission] =
+    MediaLibrary.usePermissions({
+      granularPermissions: ['photo', 'video'],
+    });
   const { hasManageMedia, requestManageMedia } = useManageMediaPermission();
   const { status, currentPhoto, index, stats, handleDelete, handleKeep } =
     useMediaLibrary(
@@ -70,14 +72,32 @@ function HomeScreen() {
     );
   const cardRef = useRef<MediaCardRef>(null);
 
+  // Access can change in Settings while the app is in the background.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'active') refreshPermission();
+    });
+    return () => sub.remove();
+  }, [refreshPermission]);
+
   if (!permission) return <View style={styles.center} />;
 
   if (!permission.granted) {
     return (
       <PermissionScreen
-        message="Photo access is required to use this app."
-        buttonLabel="Grant Permission"
-        onPress={requestPermission}
+        message={
+          permission.canAskAgain
+            ? 'Photo access is required to use this app.'
+            : 'Photo access is off. Turn it on for this app in Settings.'
+        }
+        buttonLabel={
+          permission.canAskAgain ? 'Grant Permission' : 'Open Settings'
+        }
+        onPress={
+          permission.canAskAgain
+            ? requestPermission
+            : () => Linking.openSettings()
+        }
         topInset={insets.top}
       />
     );
@@ -97,6 +117,9 @@ function HomeScreen() {
   if (!albumSelected) {
     return (
       <AlbumPicker
+        limitedAccess={
+          Platform.OS === 'ios' && permission.accessPrivileges === 'limited'
+        }
         onSelect={id => {
           setAlbumId(id);
           setAlbumSelected(true);
