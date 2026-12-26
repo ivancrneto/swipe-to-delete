@@ -1,11 +1,11 @@
 # Swipe to Delete
 
-A minimalist Android app to clean up your media gallery. Pick a folder, then swipe left to permanently delete a photo or video, or swipe right to keep it — fast, focused, and clutter-free.
+A minimalist Android and iPhone app to clean up your media gallery. Pick a folder, then swipe left to delete a photo or video, or swipe right to keep it — fast, focused, and clutter-free.
 
 ## Features
 
 - **Folder picker** — browse all albums and choose which folder to review
-- Swipe left → permanently delete the photo or video from the device
+- Swipe left → delete the photo or video from the device (on iPhone it goes to [Recently Deleted](#deleting-on-iphone) first)
 - Swipe right → keep it and move on
 - Tap the ✕ / ✓ buttons as an alternative to swiping
 - **Photo and video support** — videos autoplay on loop in the card and can be paused/resumed with a tap
@@ -131,6 +131,36 @@ Use EAS Build's production profile:
 ```bash
 npx eas build --platform android --profile production
 ```
+
+### Install on a personal iPhone
+
+Needs a Mac with Xcode 26 and CocoaPods. For each iPhone (two is fine):
+
+1. In Xcode, open **Settings → Accounts** and add your Apple Account.
+2. Connect the iPhone by cable, tap **Trust**, and turn on [Developer Mode](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device).
+3. Build and install:
+
+   ```bash
+   npx expo run:ios --device --configuration Release
+   ```
+
+   A Release build contains the JavaScript, so the app runs without the Mac. If signing fails, run `npx expo prebuild -p ios`, open the `.xcworkspace` file in `ios/`, choose your team under **Signing & Capabilities**, then run the command again.
+4. On first launch, choose **Allow Full Access** to photos. The album list doesn't load with limited access yet.
+
+| | Free Apple Account | Apple Developer Program (99 USD a year) |
+|---|---|---|
+| iPhones | Up to 3 devices | Up to 100 per membership year |
+| How long the app works | 7 days, then rebuild and reinstall on each iPhone | Until the provisioning profile expires, then rebuild |
+
+Sources: [free account limits](https://developer.apple.com/help/account/basics/about-your-developer-account/), [paid device limits](https://developer.apple.com/help/account/devices/devices-overview/), [price](https://developer.apple.com/programs/whats-included/).
+
+## Deleting on iPhone
+
+- iOS asks you to confirm each delete. Apps can't turn this off.
+- Deleted items stay in **Recently Deleted** in the Photos app for 30 days. You can recover them until then.
+- With iCloud Photos on, a delete also removes the item from iCloud and from every device signed in to the same Apple Account.
+
+See [Apple's guide to deleting photos](https://support.apple.com/en-us/104967).
 
 ## First Launch
 
