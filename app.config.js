@@ -9,8 +9,8 @@ const config = {
   userInterfaceStyle: 'automatic',
   newArchEnabled: true,
   ios: {
-    supportsTablet: true,
-    bundleIdentifier: 'com.anonymous.swaptodelete',
+    supportsTablet: false,
+    bundleIdentifier: 'dev.gogix.ivan.personal',
     infoPlist: {
       ITSAppUsesNonExemptEncryption: false,
     },
@@ -40,7 +40,13 @@ const config = {
   },
   plugins: [
     'expo-router',
-    'expo-media-library',
+    [
+      'expo-media-library',
+      {
+        photosPermission:
+          '$(PRODUCT_NAME) shows your photos and videos so you can swipe to keep or delete them.',
+      },
+    ],
     [
       'expo-splash-screen',
       {
