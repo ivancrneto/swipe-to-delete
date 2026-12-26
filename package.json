@@ -10,6 +10,7 @@
     "web": "expo start --web",
     "format": "prettier --write \"{app,components,hooks,constants}/**/*.{ts,tsx,js,jsx}\" --config .prettierrc.cjs",
     "format:check": "prettier --check \"{app,components,hooks,constants}/**/*.{ts,tsx,js,jsx}\" --config .prettierrc.cjs",
+    "test": "node --test \"hooks/*.test.mjs\"",
     "lint": "eslint app components hooks constants",
     "lint:fix": "eslint app components hooks constants --fix"
   },

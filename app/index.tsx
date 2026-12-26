@@ -62,12 +62,23 @@ function HomeScreen() {
     granularPermissions: ['photo', 'video'],
   });
   const { hasManageMedia, requestManageMedia } = useManageMediaPermission();
-  const { status, currentPhoto, index, stats, handleDelete, handleKeep } =
-    useMediaLibrary(
-      !!permission?.granted && !!hasManageMedia && albumSelected,
-      minSizeBytes,
-      albumId
-    );
+  const {
+    status,
+    currentPhoto,
+    index,
+    stats,
+    handleDelete,
+    handleKeep,
+    pendingCount,
+    deleting,
+    deletePending,
+    discardPending,
+  } = useMediaLibrary(
+    !!permission?.granted && !!hasManageMedia && albumSelected,
+    minSizeBytes,
+    albumId
+  );
+  const [leaving, setLeaving] = useState(false);
   const cardRef = useRef<MediaCardRef>(null);
 
   if (!permission) return <View style={styles.center} />;
@@ -117,22 +128,54 @@ function HomeScreen() {
     );
   }
 
-  if (status === 'done') {
+  const leaveAlbum = () => {
+    setLeaving(false);
+    setAlbumSelected(false);
+    setAlbumId(undefined);
+  };
+
+  if (status === 'done' || leaving) {
     return (
       <View style={[styles.center, { paddingTop: insets.top }]}>
-        <Text style={styles.doneTitle}>All done!</Text>
+        <Text style={styles.doneTitle}>
+          {leaving && pendingCount > 0 ? 'Before you go' : 'All done!'}
+        </Text>
         <Text style={styles.doneText}>
           {stats.deleted} deleted · {stats.kept} kept
         </Text>
-        <TouchableOpacity
-          style={styles.donBackBtn}
-          onPress={() => {
-            setAlbumSelected(false);
-            setAlbumId(undefined);
-          }}
-        >
-          <Text style={styles.doneBackBtnText}>Choose another folder</Text>
-        </TouchableOpacity>
+        {pendingCount > 0 ? (
+          <>
+            <TouchableOpacity
+              style={[styles.donBackBtn, styles.deleteBtn]}
+              disabled={deleting}
+              onPress={deletePending}
+            >
+              <Text style={styles.doneBackBtnText}>
+                Delete {pendingCount} {pendingCount === 1 ? 'item' : 'items'}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.donBackBtn}
+              disabled={deleting}
+              onPress={discardPending}
+            >
+              <Text style={styles.doneBackBtnText}>Discard list</Text>
+            </TouchableOpacity>
+            {status !== 'done' && (
+              <TouchableOpacity
+                style={styles.donBackBtn}
+                disabled={deleting}
+                onPress={() => setLeaving(false)}
+              >
+                <Text style={styles.doneBackBtnText}>Keep swiping</Text>
+              </TouchableOpacity>
+            )}
+          </>
+        ) : (
+          <TouchableOpacity style={styles.donBackBtn} onPress={leaveAlbum}>
+            <Text style={styles.doneBackBtnText}>Choose another folder</Text>
+          </TouchableOpacity>
+        )}
       </View>
     );
   }
@@ -147,16 +190,17 @@ function HomeScreen() {
       <View style={styles.header}>
         <TouchableOpacity
           style={styles.backBtn}
-          onPress={() => {
-            setAlbumSelected(false);
-            setAlbumId(undefined);
-          }}
+          onPress={() => (pendingCount > 0 ? setLeaving(true) : leaveAlbum())}
         >
           <Text style={styles.backBtnText}>‹ Back</Text>
         </TouchableOpacity>
         <Text style={styles.appTitle}>Swap to Delete</Text>
         <View style={styles.statsRow}>
-          <Text style={styles.statText}>🗑 {stats.deleted}</Text>
+          <Text style={styles.statText}>
+            {pendingCount > 0
+              ? `🗑 ${pendingCount} to delete`
+              : `🗑 ${stats.deleted}`}
+          </Text>
           <Text style={[styles.statText, styles.statTextRight]}>
             ✓ {stats.kept}
           </Text>
