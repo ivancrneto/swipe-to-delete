@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useReducer, useState } from 'react';
 
 import * as FileSystem from 'expo-file-system/legacy';
 import * as MediaLibrary from 'expo-media-library';
@@ -6,8 +6,9 @@ import { Platform } from 'react-native';
 
 import {
   PAGE_SIZE,
+  filterBySize,
   initialState,
-  loadUnlistedPage,
+  needsMore,
   reducer,
 } from './photoLibraryReducer';
 
@@ -16,91 +17,84 @@ const BATCH_DELETE = Platform.OS === 'ios';
 
 type Asset = MediaLibrary.Asset;
 
+/** Returns undefined when the size can't be read without a download. */
+async function getSizeBytes(asset: Asset): Promise<number | undefined> {
+  let uri = asset.uri;
+  // For iOS library URIs, getInfoAsync measures image data, not the video file.
+  if (Platform.OS === 'ios' && asset.mediaType === 'video') {
+    // Reading a slow-motion video would export a new copy of it.
+    if (asset.mediaSubtypes?.includes('highFrameRate')) return undefined;
+    const { localUri, isNetworkAsset } = await MediaLibrary.getAssetInfoAsync(
+      asset,
+      { shouldDownloadFromNetwork: false }
+    );
+    if (!localUri || isNetworkAsset) return undefined;
+    uri = localUri;
+  }
+  const info = await FileSystem.getInfoAsync(uri);
+  return info.exists ? info.size : undefined;
+}
+
 export function useMediaLibrary(
   permissionGranted: boolean,
   minSizeBytes: number,
   albumId?: string
 ) {
-  const [{ status, photos, index, stats, pending }, dispatch] = useReducer(
-    reducer,
-    initialState
-  );
-  const endCursorRef = useRef<string | undefined>(undefined);
-  const hasNextPageRef = useRef(true);
-  const minSizeBytesRef = useRef(minSizeBytes);
-  const albumIdRef = useRef(albumId);
-  const pendingRef = useRef(pending);
+  const [state, dispatch] = useReducer(reducer, initialState);
+  const { status, photos, index, stats, pending, cursor } = state;
+  const shouldLoad = permissionGranted && needsMore(state);
   const [deleting, setDeleting] = useState(false);
 
+  // Start over when permission is granted or the album or filter changes
   useEffect(() => {
-    pendingRef.current = pending;
-  }, [pending]);
+    if (permissionGranted) dispatch({ type: 'LOAD_START' });
+  }, [permissionGranted, minSizeBytes, albumId]);
 
-  const loadPage = useCallback(async (after?: string) => {
-    const opts: MediaLibrary.AssetsOptions = {
-      mediaType: ['photo', 'video'],
-      first: PAGE_SIZE,
-      sortBy: MediaLibrary.SortBy.creationTime,
-    };
-    if (albumIdRef.current) {
-      opts.album = albumIdRef.current;
-    }
-    const result = await loadUnlistedPage(
-      cursor => MediaLibrary.getAssetsAsync({ ...opts, after: cursor }),
-      pendingRef.current,
-      after
-    );
-    endCursorRef.current = result.endCursor;
-    hasNextPageRef.current = result.hasNextPage;
-
-    const min = minSizeBytesRef.current;
-    if (min <= 0) return result.assets;
-
-    const withSizes = await Promise.all(
-      result.assets.map(async asset => {
-        try {
-          const info = await FileSystem.getInfoAsync(asset.uri);
-          const size = info.exists ? info.size : 0;
-          return { asset, size };
-        } catch {
-          return { asset, size: 0 };
-        }
-      })
-    );
-    return withSizes
-      .filter(({ size }) => size === 0 || size >= min)
-      .map(({ asset }) => asset);
-  }, []);
-
-  // Load (or reload) when permission is granted or filter changes
+  // Each page moves the cursor, so this repeats until enough photos match
   useEffect(() => {
-    if (!permissionGranted) return;
-    minSizeBytesRef.current = minSizeBytes;
-    albumIdRef.current = albumId;
-    endCursorRef.current = undefined;
-    hasNextPageRef.current = true;
-    dispatch({ type: 'LOAD_START' });
+    if (!shouldLoad) return;
     let cancelled = false;
-    loadPage().then(assets => {
-      if (!cancelled) dispatch({ type: 'LOAD_DONE', assets });
-    });
+    async function loadPage() {
+      try {
+        const page = await MediaLibrary.getAssetsAsync({
+          mediaType: ['photo', 'video'],
+          first: PAGE_SIZE,
+          sortBy: MediaLibrary.SortBy.creationTime,
+          after: cursor,
+          album: albumId,
+        });
+        if (cancelled) return;
+        const assets = await filterBySize(
+          page.assets,
+          minSizeBytes,
+          getSizeBytes
+        );
+        if (cancelled) return;
+        dispatch({
+          type: 'APPEND',
+          assets,
+          cursor: page.endCursor,
+          hasNextPage: page.hasNextPage,
+        });
+      } catch (error) {
+        if (cancelled) return;
+        console.error('Failed to load photos:', error);
+        dispatch({ type: 'LOAD_FAILED' });
+      }
+    }
+    loadPage();
     return () => {
       cancelled = true;
     };
-  }, [permissionGranted, minSizeBytes, albumId, loadPage]);
+  }, [shouldLoad, cursor, minSizeBytes, albumId]);
 
   const advance = useCallback(
-    (nextIndex: number) => {
-      const hasMore = nextIndex < photos.length;
-      dispatch({ type: 'ADVANCE', nextIndex, hasMore });
-      if (hasMore && photos.length - nextIndex <= 5 && hasNextPageRef.current) {
-        loadPage(endCursorRef.current).then(assets =>
-          dispatch({ type: 'APPEND', assets })
-        );
-      }
-    },
-    [photos.length, loadPage]
+    (nextIndex: number) => dispatch({ type: 'ADVANCE', nextIndex }),
+    []
   );
+
+  // Starts over, because iOS can't continue after a photo that was deleted.
+  const retry = useCallback(() => dispatch({ type: 'LOAD_START' }), []);
 
   const handleDelete = useCallback(
     async (photo: Asset, nextIndex: number) => {
@@ -151,6 +145,7 @@ export function useMediaLibrary(
     index,
     stats,
     remaining: photos.length - index,
+    retry,
     handleDelete,
     handleKeep,
     pendingCount: pending.length,

@@ -1,14 +1,19 @@
 import type * as MediaLibrary from 'expo-media-library';
 
 export const PAGE_SIZE = 30;
+const PRELOAD_COUNT = 5;
 
 type Asset = MediaLibrary.Asset;
-type Status = 'idle' | 'loading' | 'ready' | 'done';
+export type Photo = Asset & { sizeUnknown?: boolean };
+type Status = 'idle' | 'loading' | 'ready' | 'done' | 'error';
 
 export type State = {
   status: Status;
-  photos: Asset[];
+  photos: Photo[];
   index: number;
+  cursor?: string;
+  hasNextPage: boolean;
+  loadFailed: boolean;
   stats: { deleted: number; kept: number };
   /** IDs swiped left on iOS, waiting for one confirmed delete. */
   pending: string[];
@@ -16,9 +21,9 @@ export type State = {
 
 type Action =
   | { type: 'LOAD_START' }
-  | { type: 'LOAD_DONE'; assets: Asset[] }
-  | { type: 'ADVANCE'; nextIndex: number; hasMore: boolean }
-  | { type: 'APPEND'; assets: Asset[] }
+  | { type: 'LOAD_FAILED' }
+  | { type: 'ADVANCE'; nextIndex: number }
+  | { type: 'APPEND'; assets: Photo[]; cursor?: string; hasNextPage: boolean }
   | { type: 'DELETE' }
   | { type: 'KEEP' }
   | { type: 'QUEUE'; id: string }
@@ -29,43 +34,55 @@ export const initialState: State = {
   status: 'idle',
   photos: [],
   index: 0,
+  hasNextPage: false,
+  loadFailed: false,
   stats: { deleted: 0, kept: 0 },
   pending: [],
 };
 
+function withStatus(state: State): State {
+  let status: Status = 'done';
+  if (state.index < state.photos.length) status = 'ready';
+  else if (state.loadFailed) status = 'error';
+  else if (state.hasNextPage) status = 'loading';
+  return { ...state, status };
+}
+
 export function reducer(state: State, action: Action): State {
   switch (action.type) {
     case 'LOAD_START':
-      return { ...initialState, status: 'loading', pending: state.pending };
-    case 'LOAD_DONE': {
-      // A swipe that finishes during the load can list an item in this page.
-      const photos = action.assets.filter(a => !state.pending.includes(a.id));
-      return {
-        ...state,
-        photos,
-        status: photos.length > 0 ? 'ready' : 'done',
-      };
-    }
+      return withStatus({
+        ...initialState,
+        hasNextPage: true,
+        pending: state.pending,
+      });
+    case 'LOAD_FAILED':
+      return withStatus({ ...state, loadFailed: true });
     case 'ADVANCE':
-      return {
-        ...state,
-        index: action.nextIndex,
-        status: action.hasMore ? state.status : 'done',
-      };
+      // Ignore a swipe that finishes after a filter change reset the photos.
+      return state.index < state.photos.length &&
+        action.nextIndex === state.index + 1
+        ? withStatus({ ...state, index: action.nextIndex })
+        : state;
     case 'APPEND': {
       // Overlapping page loads can return the same or already listed items.
       const seen = new Set([...state.photos.map(p => p.id), ...state.pending]);
-      return {
+      return withStatus({
         ...state,
         photos: [
           ...state.photos,
           ...action.assets.filter(asset => !seen.has(asset.id)),
         ],
-      };
+        cursor: action.cursor,
+        hasNextPage: action.hasNextPage,
+      });
     }
     case 'DELETE':
       return {
         ...state,
+        // Instant delete is Android only, where the cursor is a row offset. The
+        // rows after a deleted one move up, so the next page starts earlier.
+        cursor: state.cursor && `${Math.max(Number(state.cursor) - 1, 0)}`,
         stats: { ...state.stats, deleted: state.stats.deleted + 1 },
       };
     case 'KEEP':
@@ -91,27 +108,29 @@ export function reducer(state: State, action: Action): State {
   }
 }
 
-type Page = Pick<
-  MediaLibrary.PagedInfo<Asset>,
-  'assets' | 'endCursor' | 'hasNextPage'
->;
+/** True when the next page should load, before the user runs out of photos. */
+export function needsMore(state: State): boolean {
+  return (
+    state.status !== 'idle' &&
+    state.hasNextPage &&
+    !state.loadFailed &&
+    state.photos.length - state.index <= PRELOAD_COUNT
+  );
+}
 
-/**
- * Loads a page without the listed items. Keeps fetching until the page is full,
- * so a run of listed items can't end the session while more photos remain.
- */
-export async function loadUnlistedPage(
-  fetchPage: (after?: string) => Promise<Page>,
-  listed: string[],
-  after?: string
-): Promise<Page> {
-  const listedIds = new Set(listed);
-  const assets: Asset[] = [];
-  let page: Page;
-  do {
-    page = await fetchPage(after);
-    assets.push(...page.assets.filter(asset => !listedIds.has(asset.id)));
-    after = page.endCursor;
-  } while (assets.length < PAGE_SIZE && page.hasNextPage);
-  return { ...page, assets };
+/** Keeps items of at least `min` bytes, and marks those with no known size. */
+export async function filterBySize(
+  assets: Asset[],
+  min: number,
+  getSize: (asset: Asset) => Promise<number | undefined>
+): Promise<Photo[]> {
+  if (min <= 0) return assets;
+  const sizes = await Promise.all(
+    assets.map(asset => getSize(asset).catch(() => undefined))
+  );
+  return assets.flatMap((asset, i) => {
+    const size = sizes[i];
+    if (!size) return [{ ...asset, sizeUnknown: true }];
+    return size >= min ? [asset] : [];
+  });
 }
