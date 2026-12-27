@@ -63,7 +63,7 @@ test('pages without matches keep loading until the library ends', () => {
   state = reducer(state, append(assets(30, 31), '60', true));
   assert.equal(state.status, 'ready');
   assert.equal(needsMore(state), true);
-  state = reducer(state, { type: 'ADVANCE', nextIndex: 1 });
+  state = reducer(state, { type: 'ADVANCE', id: '30' });
   assert.equal(state.status, 'loading');
   state = reducer(state, append([], '61', false));
   assert.equal(state.status, 'done');
@@ -102,12 +102,20 @@ test('instant delete moves the row cursor back so no photo is skipped', () => {
     seen.push(id);
     library = library.filter(asset => asset.id !== id);
     state = reducer(state, { type: 'DELETE' });
-    state = reducer(state, { type: 'ADVANCE', nextIndex: state.index + 1 });
+    state = reducer(state, { type: 'ADVANCE', id });
   }
   assert.deepEqual(
     seen,
     assets(0, 70).map(a => a.id)
   );
+});
+
+test('a swipe that ends after a reload advances only past its own photo', () => {
+  const loaded = append(assets(0, 3));
+  const swiped = { type: 'ADVANCE', id: '1' };
+  assert.equal(run(loaded, swiped).index, 0);
+  assert.equal(run(append(assets(1, 3)), swiped).index, 1);
+  assert.equal(run({ type: 'LOAD_START' }, swiped).index, 0);
 });
 
 test('the size filter drops small items and marks unknown sizes', async () => {

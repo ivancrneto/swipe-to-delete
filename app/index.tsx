@@ -67,7 +67,6 @@ function HomeScreen() {
   const {
     status,
     currentPhoto,
-    index,
     stats,
     retry,
     handleDelete,
@@ -251,7 +250,6 @@ function HomeScreen() {
             key={currentPhoto.id}
             ref={cardRef}
             photo={currentPhoto}
-            index={index}
             onSwipeLeft={handleDelete}
             onSwipeRight={handleKeep}
           />

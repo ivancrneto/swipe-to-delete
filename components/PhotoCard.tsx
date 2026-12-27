@@ -68,9 +68,8 @@ const VideoPlayer = forwardRef<VideoPlayerRef, { uri: string }>(
 
 interface Props {
   photo: Photo;
-  index: number;
-  onSwipeLeft: (photo: Photo, nextIndex: number) => void;
-  onSwipeRight: (nextIndex: number) => void;
+  onSwipeLeft: (photo: Photo) => void;
+  onSwipeRight: (photo: Photo) => void;
 }
 
 export interface MediaCardRef {
@@ -78,7 +77,7 @@ export interface MediaCardRef {
 }
 
 export const MediaCard = forwardRef<MediaCardRef, Props>(
-  ({ photo, index, onSwipeLeft, onSwipeRight }, ref) => {
+  ({ photo, onSwipeLeft, onSwipeRight }, ref) => {
     const translateX = useSharedValue(0);
     const translateY = useSharedValue(0);
     const isAnimating = useSharedValue(false);
@@ -90,16 +89,14 @@ export const MediaCard = forwardRef<MediaCardRef, Props>(
         if (isAnimating.value) return;
         isAnimating.value = true;
         const targetX = direction === 'left' ? -CARD_WIDTH * 2 : CARD_WIDTH * 2;
-        const nextIndex = index + 1;
         translateX.value = withTiming(targetX, { duration: 250 }, () => {
-          if (direction === 'left') {
-            scheduleOnRN(onSwipeLeft, photo, nextIndex);
-          } else {
-            scheduleOnRN(onSwipeRight, nextIndex);
-          }
+          scheduleOnRN(
+            direction === 'left' ? onSwipeLeft : onSwipeRight,
+            photo
+          );
         });
       },
-      [index, photo, onSwipeLeft, onSwipeRight, isAnimating, translateX]
+      [photo, onSwipeLeft, onSwipeRight, isAnimating, translateX]
     );
 
     useImperativeHandle(ref, () => ({ swipe: animateOff }), [animateOff]);

@@ -4,6 +4,7 @@ import { Image } from 'expo-image';
 import * as MediaLibrary from 'expo-media-library';
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   StyleSheet,
   Text,
@@ -11,6 +12,7 @@ import {
   View,
 } from 'react-native';
 
+import { keptItems } from '../hooks/keptItemsFile';
 import { PermissionScreen } from './PermissionScreen';
 
 type Album = MediaLibrary.Album;
@@ -40,6 +42,7 @@ export function AlbumPicker({
     'loading'
   );
 
+  const [keptCount, setKeptCount] = useState(() => keptItems.count());
   const [reloadCount, setReloadCount] = useState(0);
 
   useEffect(() => {
@@ -92,6 +95,27 @@ export function AlbumPicker({
     return () => sub.remove();
   }, [limitedAccess]);
 
+  const confirmShowKept = () =>
+    Alert.alert(
+      'Show kept items again?',
+      'Everything you kept will come up for review again. No photos or videos are deleted.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Show again',
+          onPress: () => {
+            try {
+              keptItems.clear();
+            } catch (error) {
+              console.error('Failed to clear kept items:', error);
+              Alert.alert('Kept items could not be reset. Please try again.');
+            }
+            setKeptCount(keptItems.count());
+          },
+        },
+      ]
+    );
+
   if (status === 'error') {
     return (
       <PermissionScreen
@@ -122,18 +146,33 @@ export function AlbumPicker({
         data={items}
         keyExtractor={({ album }) => album.id}
         ListHeaderComponent={
-          <TouchableOpacity
-            style={styles.row}
-            onPress={() => onSelect(undefined)}
-          >
-            <View style={styles.thumb}>
-              <Text style={styles.thumbIcon}>🖼</Text>
-            </View>
-            <View style={styles.rowContent}>
-              <Text style={styles.albumTitle}>All Photos</Text>
-              <Text style={styles.albumCount}>{allPhotosCount}</Text>
-            </View>
-          </TouchableOpacity>
+          <>
+            <TouchableOpacity
+              style={styles.row}
+              onPress={() => onSelect(undefined)}
+            >
+              <View style={styles.thumb}>
+                <Text style={styles.thumbIcon}>🖼</Text>
+              </View>
+              <View style={styles.rowContent}>
+                <Text style={styles.albumTitle}>All Photos</Text>
+                <Text style={styles.albumCount}>{allPhotosCount}</Text>
+              </View>
+            </TouchableOpacity>
+            {keptCount > 0 && (
+              <TouchableOpacity style={styles.row} onPress={confirmShowKept}>
+                <View style={styles.thumb}>
+                  <Text style={styles.thumbIcon}>↺</Text>
+                </View>
+                <View style={styles.footerContent}>
+                  <Text style={styles.footerTitle}>Show kept items again</Text>
+                  <Text style={styles.albumCount}>
+                    {keptCount} kept, skipped in every folder
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            )}
+          </>
         }
         renderItem={({ item: { album, thumbUri } }) => (
           <TouchableOpacity
