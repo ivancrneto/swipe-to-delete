@@ -44,7 +44,7 @@ const config = {
       'expo-media-library',
       {
         photosPermission:
-          '$(PRODUCT_NAME) shows your photos and videos so you can swipe to keep or delete them.',
+          'Swap to Delete shows your photos and videos so you can swipe to keep or delete them.',
         // The album list has its own "Select more photos" button.
         preventAutomaticLimitedAccessAlert: true,
       },
