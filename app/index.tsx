@@ -69,6 +69,7 @@ function HomeScreen() {
     currentPhoto,
     index,
     stats,
+    retry,
     handleDelete,
     handleKeep,
     pendingCount,
@@ -142,15 +143,6 @@ function HomeScreen() {
     );
   }
 
-  if (status === 'loading') {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color="#fff" />
-        <Text style={styles.loadingText}>Loading photos...</Text>
-      </View>
-    );
-  }
-
   const leaveAlbum = () => {
     setLeaving(false);
     setAlbumSelected(false);
@@ -161,7 +153,11 @@ function HomeScreen() {
     return (
       <View style={[styles.center, { paddingTop: insets.top }]}>
         <Text style={styles.doneTitle}>
-          {leaving && pendingCount > 0 ? 'Before you go' : 'All done!'}
+          {status === 'done'
+            ? 'All done!'
+            : pendingCount > 0
+              ? 'Before you go'
+              : 'List cleared'}
         </Text>
         <Text style={styles.doneText}>
           {stats.deleted} deleted · {stats.kept} kept
@@ -250,7 +246,7 @@ function HomeScreen() {
       </View>
 
       <View style={styles.cardContainer}>
-        {currentPhoto && (
+        {currentPhoto ? (
           <MediaCard
             key={currentPhoto.id}
             ref={cardRef}
@@ -259,6 +255,17 @@ function HomeScreen() {
             onSwipeLeft={handleDelete}
             onSwipeRight={handleKeep}
           />
+        ) : status === 'error' ? (
+          <PermissionScreen
+            message="Your photos could not be loaded."
+            buttonLabel="Try Again"
+            onPress={retry}
+          />
+        ) : (
+          <>
+            <ActivityIndicator size="large" color="#fff" />
+            <Text style={styles.loadingText}>Loading photos...</Text>
+          </>
         )}
       </View>
 

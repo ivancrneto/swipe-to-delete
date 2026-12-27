@@ -34,6 +34,8 @@ The filter bar at the top of the swipe screen lets you skip small files:
 
 The filter resets to **All** whenever a new folder is selected.
 
+Items whose size can't be read, such as iCloud-only or slow-motion videos on iPhone, stay in the results with a **Size unknown** label. The app never downloads a file just to read its size.
+
 | Folders | Delete | Keep |
 |---|---|---|
 | <img src="assets/swap_to_delete1.avif" width="200"/> | <img src="assets/swap_to_delete2.avif" width="200"/> | <img src="assets/swap_to_delete3.avif" width="200"/> |
@@ -182,7 +184,7 @@ Animation callbacks run on the UI thread. `scheduleOnRN` (from `react-native-wor
 
 ### Pagination
 
-The hook `usePhotoLibrary` loads 30 photos at a time. When fewer than 5 remain in the current batch, it silently fetches the next page in the background.
+The hook `usePhotoLibrary` loads 30 photos at a time. When 5 or fewer remain, it fetches the next page in the background, and keeps going until something matches the size filter or no pages are left.
 
 ## Contributing
 

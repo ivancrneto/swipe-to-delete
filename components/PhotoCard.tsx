@@ -7,7 +7,6 @@ import {
 } from 'react';
 
 import { Image } from 'expo-image';
-import * as MediaLibrary from 'expo-media-library';
 import { VideoView, useVideoPlayer } from 'expo-video';
 import { StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -22,8 +21,7 @@ import Animated, {
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { CARD_HEIGHT, CARD_WIDTH, SWIPE_THRESHOLD } from '../constants/layout';
-
-type Asset = MediaLibrary.Asset;
+import { Photo } from '../hooks/photoLibraryReducer';
 
 interface VideoPlayerRef {
   toggle: () => void;
@@ -69,9 +67,9 @@ const VideoPlayer = forwardRef<VideoPlayerRef, { uri: string }>(
 );
 
 interface Props {
-  photo: Asset;
+  photo: Photo;
   index: number;
-  onSwipeLeft: (photo: Asset, nextIndex: number) => void;
+  onSwipeLeft: (photo: Photo, nextIndex: number) => void;
   onSwipeRight: (nextIndex: number) => void;
 }
 
@@ -182,6 +180,9 @@ export const MediaCard = forwardRef<MediaCardRef, Props>(
               transition={100}
             />
           )}
+          {photo.sizeUnknown && (
+            <Text style={styles.sizeUnknown}>Size unknown</Text>
+          )}
           <Animated.View
             style={[styles.overlay, styles.deleteOverlay, deleteOverlayStyle]}
           >
@@ -231,6 +232,18 @@ const styles = StyleSheet.create({
     fontSize: 42,
     fontWeight: '900',
     letterSpacing: 4,
+  },
+  sizeUnknown: {
+    position: 'absolute',
+    top: 12,
+    left: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+    overflow: 'hidden',
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    color: '#fff',
+    fontSize: 13,
   },
   playButtonOverlay: {
     ...StyleSheet.absoluteFillObject,
