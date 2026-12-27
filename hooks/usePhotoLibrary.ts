@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useReducer, useState } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 
 import * as FileSystem from 'expo-file-system/legacy';
 import * as MediaLibrary from 'expo-media-library';
 import { Platform } from 'react-native';
 
+import { keptItems } from './keptItemsFile';
 import {
   PAGE_SIZE,
+  type Photo,
   filterBySize,
   initialState,
   needsMore,
@@ -16,6 +18,12 @@ import {
 const BATCH_DELETE = Platform.OS === 'ios';
 
 type Asset = MediaLibrary.Asset;
+
+// Every page makes iOS read the whole library, so kept photos are skipped in
+// larger steps.
+const SKIP_PAGE_SIZE = 300;
+
+const notKept = (asset: Asset) => !keptItems.has(asset.id);
 
 /** Returns undefined when the size can't be read without a download. */
 async function getSizeBytes(asset: Asset): Promise<number | undefined> {
@@ -44,6 +52,7 @@ export function useMediaLibrary(
   const { status, photos, index, stats, pending, cursor } = state;
   const shouldLoad = permissionGranted && needsMore(state);
   const [deleting, setDeleting] = useState(false);
+  const skippingRef = useRef(false);
 
   // Start over when permission is granted or the album or filter changes
   useEffect(() => {
@@ -58,21 +67,27 @@ export function useMediaLibrary(
       try {
         const page = await MediaLibrary.getAssetsAsync({
           mediaType: ['photo', 'video'],
-          first: PAGE_SIZE,
+          first: skippingRef.current ? SKIP_PAGE_SIZE : PAGE_SIZE,
           sortBy: MediaLibrary.SortBy.creationTime,
           after: cursor,
           album: albumId,
         });
         if (cancelled) return;
-        const assets = await filterBySize(
-          page.assets,
-          minSizeBytes,
-          getSizeBytes
-        );
-        if (cancelled) return;
+        const fresh = page.assets.filter(notKept);
+        skippingRef.current = page.assets.length > 0 && fresh.length === 0;
+        const assets: Photo[] = [];
+        // Small groups, so a larger page doesn't read hundreds of files at once.
+        for (let i = 0; i < fresh.length; i += PAGE_SIZE) {
+          const group = fresh.slice(i, i + PAGE_SIZE);
+          assets.push(
+            ...(await filterBySize(group, minSizeBytes, getSizeBytes))
+          );
+          if (cancelled) return;
+        }
         dispatch({
           type: 'APPEND',
-          assets,
+          // Checked again for a swipe that ended while sizes were being read.
+          assets: assets.filter(notKept),
           cursor: page.endCursor,
           hasNextPage: page.hasNextPage,
         });
@@ -89,7 +104,7 @@ export function useMediaLibrary(
   }, [shouldLoad, cursor, minSizeBytes, albumId]);
 
   const advance = useCallback(
-    (nextIndex: number) => dispatch({ type: 'ADVANCE', nextIndex }),
+    (id: string) => dispatch({ type: 'ADVANCE', id }),
     []
   );
 
@@ -97,10 +112,10 @@ export function useMediaLibrary(
   const retry = useCallback(() => dispatch({ type: 'LOAD_START' }), []);
 
   const handleDelete = useCallback(
-    async (photo: Asset, nextIndex: number) => {
+    async (photo: Asset) => {
       if (BATCH_DELETE) {
         dispatch({ type: 'QUEUE', id: photo.id });
-        advance(nextIndex);
+        advance(photo.id);
         return;
       }
       try {
@@ -109,15 +124,16 @@ export function useMediaLibrary(
         console.error('Failed to delete asset:', error);
       }
       dispatch({ type: 'DELETE' });
-      advance(nextIndex);
+      advance(photo.id);
     },
     [advance]
   );
 
   const handleKeep = useCallback(
-    (nextIndex: number) => {
+    (photo: Asset) => {
+      keptItems.add(photo.id);
       dispatch({ type: 'KEEP' });
-      advance(nextIndex);
+      advance(photo.id);
     },
     [advance]
   );
@@ -142,7 +158,6 @@ export function useMediaLibrary(
   return {
     status,
     currentPhoto: photos[index],
-    index,
     stats,
     remaining: photos.length - index,
     retry,

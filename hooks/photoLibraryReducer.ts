@@ -22,7 +22,7 @@ export type State = {
 type Action =
   | { type: 'LOAD_START' }
   | { type: 'LOAD_FAILED' }
-  | { type: 'ADVANCE'; nextIndex: number }
+  | { type: 'ADVANCE'; id: string }
   | { type: 'APPEND'; assets: Photo[]; cursor?: string; hasNextPage: boolean }
   | { type: 'DELETE' }
   | { type: 'KEEP' }
@@ -59,10 +59,9 @@ export function reducer(state: State, action: Action): State {
     case 'LOAD_FAILED':
       return withStatus({ ...state, loadFailed: true });
     case 'ADVANCE':
-      // Ignore a swipe that finishes after a filter change reset the photos.
-      return state.index < state.photos.length &&
-        action.nextIndex === state.index + 1
-        ? withStatus({ ...state, index: action.nextIndex })
+      // Ignore a swipe that finishes after a filter change removed the photo.
+      return state.photos[state.index]?.id === action.id
+        ? withStatus({ ...state, index: state.index + 1 })
         : state;
     case 'APPEND': {
       // Overlapping page loads can return the same or already listed items.

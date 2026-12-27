@@ -25,6 +25,8 @@ const config = {
     edgeToEdgeEnabled: true,
     predictiveBackGestureEnabled: false,
     package: 'com.anonymous.swaptodelete',
+    // Android photo IDs differ on each phone, so saved kept IDs must not move.
+    allowBackup: false,
     permissions: [
       'android.permission.READ_EXTERNAL_STORAGE',
       'android.permission.WRITE_EXTERNAL_STORAGE',

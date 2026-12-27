@@ -6,7 +6,7 @@ A minimalist Android and iPhone app to clean up your media gallery. Pick a folde
 
 - **Folder picker** — browse all albums and choose which folder to review
 - Swipe left → delete the photo or video from the device (on iPhone it goes to [Recently Deleted](#deleting-on-iphone) first)
-- Swipe right → keep it and move on
+- Swipe right → keep it. Kept items are remembered and [not shown again](#kept-items)
 - Tap the ✕ / ✓ buttons as an alternative to swiping
 - **Photo and video support** — videos autoplay on loop in the card and can be paused/resumed with a tap
 - Real-time counter showing deleted and kept photos
@@ -35,6 +35,15 @@ The filter bar at the top of the swipe screen lets you skip small files:
 The filter resets to **All** whenever a new folder is selected.
 
 Items whose size can't be read, such as iCloud-only or slow-motion videos on iPhone, stay in the results with a **Size unknown** label. The app never downloads a file just to read its size.
+
+## Kept Items
+
+Swiping right saves the item's ID on the phone, and the app skips it from then on in every folder and size filter, even after a restart. Folder counts still include kept items.
+
+- To review them again, tap **Show kept items again** in the folder list and confirm. This clears the saved list and never deletes photos or videos.
+- Swiping left never marks an item as kept. If you refuse the delete or discard the list, those items show up again.
+- The app sends the list nowhere and turns off Android backup. On iPhone, a device backup includes it like other app data.
+- Reinstalling over the app keeps the list. Deleting the app removes it.
 
 | Folders | Delete | Keep |
 |---|---|---|
@@ -67,6 +76,7 @@ components/
 hooks/
   usePhotoLibrary.ts        # Loads and paginates photos; handles delete/keep logic
   photoLibraryReducer.ts    # State for the hook above; run its tests with `npm test` (Node 22.18+)
+  keptItems.ts              # Remembers kept items; keptItemsFile.ts saves them on the phone
   useManageMediaPermission.ts  # Manages the Android MANAGE_MEDIA permission flow
 
 constants/
